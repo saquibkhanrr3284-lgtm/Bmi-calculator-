@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>BMI Calculator — Web</title>
+  <style>
+    :root{--bg:#0f172a;--card:#0b1220;--accent:#06b6d4;--muted:#94a3b8;--glass: rgba(255,255,255,0.04)}
+    *{box-sizing:border-box;font-family:Inter,ui-sans-serif,system-ui,Segoe UI,Roboto,Helvetica,Arial}
+    body{margin:0;min-height:100vh;background:linear-gradient(180deg,#071031 0%,#081022 100%);color:#e6eef6;display:flex;align-items:center;justify-content:center;padding:28px}
+    .card{width:100%;max-width:780px;background:linear-gradient(180deg, rgba(255,255,255,0.02), rgba(255,255,255,0.01));border-radius:14px;padding:22px;box-shadow:0 8px 30px rgba(2,6,23,0.6);}
+    h1{margin:0 0 6px 0;font-size:20px}
+    p.lead{margin:0 0 18px 0;color:var(--muted)}
+    .row{display:flex;gap:12px;flex-wrap:wrap}
+    label{font-size:13px;color:var(--muted);display:block;margin-bottom:6px}
+    input[type="number"], select{width:100%;padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,0.04);background:var(--glass);color:inherit}
+    .col{flex:1 1 200px;min-width:140px}
+    .controls{display:flex;gap:10px;align-items:center;margin-top:12px}
+    button{background:var(--accent);border:none;padding:10px 14px;border-radius:10px;color:#062024;font-weight:700;cursor:pointer}
+    .muted-btn{background:transparent;border:1px solid rgba(255,255,255,0.04);color:var(--muted);padding:8px 10px;border-radius:8px}
+    .result{margin-top:16px;padding:14px;border-radius:10px;background:linear-gradient(180deg, rgba(255,255,255,0.015), rgba(255,255,255,0.01));display:flex;align-items:center;justify-content:space-between}
+    .big{font-size:18px;font-weight:700}
+    .cat{padding:8px 10px;border-radius:8px;font-weight:700}
+    .under{background:#073b4c;color:#bff0ff}
+    .normal{background:#114b17;color:#dfffdc}
+    .over{background:#553d00;color:#fff2bf}
+    .obese{background:#5a1e1e;color:#ffdede}
+    .history{margin-top:18px}
+    .history table{width:100%;border-collapse:collapse}
+    .history th,.history td{padding:8px 6px;text-align:left;border-bottom:1px solid rgba(255,255,255,0.03);font-size:13px;color:var(--muted)}
+    footer{margin-top:12px;color:var(--muted);font-size:13px}
+    @media (max-width:560px){.row{flex-direction:column}.controls{flex-direction:column;align-items:stretch}button{width:100%}}
+  </style>
+</head>
+<body>
+  <div class="card" role="main">
+    <h1>BMI Calculator</h1>
+    <p class="lead">Simple, responsive BMI calculator. Switch between Metric and Imperial units. Results are stored locally in your browser.</p>
+
+    <div class="row" style="align-items:center">
+      <div class="col">
+        <label for="system">Units</label>
+        <select id="system" aria-label="Choose measurement system">
+          <option value="metric">Metric (kg, cm)</option>
+          <option value="imperial">Imperial (lb, in)</option>
+        </select>
+      </div>
+      <div class="col">
+        <label id="weight-label" for="weight">Weight (kg)</label>
+        <input id="weight" type="number" min="0" step="any" placeholder="e.g. 70">
+      </div>
+      <div class="col">
+        <label id="height-label" for="height">Height (cm)</label>
+        <input id="height" type="number" min="0" step="any" placeholder="e.g. 170">
+      </div>
+    </div>
+
+    <div class="controls">
+      <button id="calc">Calculate BMI</button>
+      <button id="save" class="muted-btn">Save to history</button>
+      <button id="clear" class="muted-btn">Clear history</button>
+      <button id="export" class="muted-btn">Export CSV</button>
+    </div>
+
+    <div class="result" id="result" aria-live="polite">
+      <div>
+        <div class="big" id="bmi-text">BMI: —</div>
+        <div id="bmi-raw" style="color:var(--muted);font-size:13px">Enter values and press Calculate</div>
+      </div>
+      <div id="cat" class="cat" aria-hidden="true">—</div>
+    </div>
+
+    <div class="history">
+      <h3 style="margin-top:14px;margin-bottom:6px">History</h3>
+      <div style="overflow:auto;max-height:260px">
+        <table id="hist-table" aria-label="BMI history table">
+          <thead>
+            <tr><th>Date</th><th>Units</th><th>Weight</th><th>Height</th><th>BMI</th><th>Category</th></tr>
+          </thead>
+          <tbody></tbody>
+        </table>
+      </div>
+    </div>
+
+    <footer>Tip: Metric uses <em>kg</em> and <em>cm</em>. Imperial uses <em>lb</em> and <em>in</em>.</footer>
+  </div>
+
+  <script>
+    // Helpers
+    function toMeters(system, weight, height){
+      if(system === 'metric'){
+        return {weightKg: parseFloat(weight), heightM: parseFloat(height)/100};
+      } else {
+        // imperial: lb, in -> kg, m
+        const weightKg = parseFloat(weight) * 0.45359237;
+        const heightM = parseFloat(height) * 0.0254;
+        return {weightKg, heightM};
+      }
+    }
+
+    function classify(bmi){
+      if(bmi < 18.5) return {text:'Underweight', cls:'under'};
+      if(bmi >= 18.5 && bmi < 25) return {text:'Normal', cls:'normal'};
+      if(bmi >= 25 && bmi < 30) return {text:'Overweight', cls:'over'};
+      return {text:'Obese', cls:'obese'};
+    }
+
+    // DOM
+    const systemEl = document.getElementById('system');
+    const weightEl = document.getElementById('weight');
+    const heightEl = document.getElementById('height');
+    const calcBtn = document.getElementById('calc');
+    const saveBtn = document.getElementById('save');
+    const clearBtn = document.getElementById('clear');
+    const exportBtn = document.getElementById('export');
+    const bmiText = document.getElementById('bmi-text');
+    const bmiRaw = document.getElementById('bmi-raw');
+    const catEl = document.getElementById('cat');
+    const histTableBody = document.querySelector('#hist-table tbody');
+
+    let last = null;
+
+    function updateLabels(){
+      if(systemEl.value === 'metric'){
+        document.getElementById('weight-label').textContent = 'Weight (kg)';
+        document.getElementById('height-label').textContent = 'Height (cm)';
+        weightEl.placeholder = 'e.g. 70';
+        heightEl.placeholder = 'e.g. 170';
+      } else {
+        document.getElementById('weight-label').textContent = 'Weight (lb)';
+        document.getElementById('height-label').textContent = 'Height (in)';
+        weightEl.placeholder = 'e.g. 154';
+        heightEl.placeholder = 'e.g. 67';
+      }
+    }
+
+    systemEl.addEventListener('change', updateLabels);
+    updateLabels();
+
+    function calc(){
+      const system = systemEl.value;
+      const weight = weightEl.value;
+      const height = heightEl.value;
+
+      if(!weight || !height || Number(weight) <= 0 || Number(height) <= 0){
+        alert('Please enter valid positive numbers for weight and height.');
+        return null;
+      }
+
+      const {weightKg, heightM} = toMeters(system, weight, height);
+      const bmi = weightKg / (heightM * heightM);
+      const rounded = Math.round((bmi + Number.EPSILON) * 100) / 100; // two decimals
+      const cat = classify(rounded);
+
+      bmiText.textContent = `BMI: ${rounded.toFixed(2)}`;
+      bmiRaw.textContent = `Using ${system} units — weight: ${weight} , height: ${height}`;
+      catEl.textContent = cat.text;
+      catEl.className = 'cat ' + cat.cls;
+
+      last = {date: new Date().toISOString(), system, weight, height, bmi: rounded, category: cat.text};
+      return last;
+    }
+
+    calcBtn.addEventListener('click', calc);
+
+    // History
+    function loadHistory(){
+      const raw = localStorage.getItem('bmi_history_v1');
+      if(!raw) return [];
+      try{ return JSON.parse(raw);}catch(e){return []}
+    }
+    function saveHistory(arr){ localStorage.setItem('bmi_history_v1', JSON.stringify(arr)); }
+
+    function renderHistory(){
+      const arr = loadHistory();
+      histTableBody.innerHTML = '';
+      arr.slice().reverse().forEach(item=>{
+        const tr = document.createElement('tr');
+        tr.innerHTML = `<td>${new Date(item.date).toLocaleString()}</td><td>${item.system}</td><td>${item.weight}</td><td>${item.height}</td><td>${item.bmi.toFixed(2)}</td><td>${item.category}</td>`;
+        histTableBody.appendChild(tr);
+      });
+    }
+
+    saveBtn.addEventListener('click', ()=>{
+      const cur = last || calc();
+      if(!cur) return;
+      const arr = loadHistory();
+      arr.push(cur);
+      saveHistory(arr);
+      renderHistory();
+      alert('Saved to history.');
+    });
+
+    clearBtn.addEventListener('click', ()=>{
+      if(confirm('Clear all saved BMI history?')){
+        localStorage.removeItem('bmi_history_v1');
+        renderHistory();
+      }
+    });
+
+    exportBtn.addEventListener('click', ()=>{
+      const arr = loadHistory();
+      if(arr.length === 0){ alert('No history to export.'); return; }
+      const csv = ['date,system,weight,height,bmi,category', ...arr.map(r=>`${r.date},${r.system},${r.weight},${r.height},${r.bmi},${r.category}`)].join('\n');
+      const blob = new Blob([csv], {type: 'text/csv'});
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = 'bmi_history.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+    });
+
+    // initial render
+    renderHistory();
+  </script>
+</body>
+</html>
